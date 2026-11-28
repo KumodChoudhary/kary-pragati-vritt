@@ -23,6 +23,7 @@
         <span id="lastUpdate" class="last-update">—</span>
         <a href="{{ url_for('form_page', survey=survey_key) }}" class="btn-ghost" target="_blank">👁 फॉर्म देखें</a>
         <a href="{{ export_url }}" class="btn-green">⬇ Excel डाउनलोड</a>
+        <a href="{{ pdf_url }}" class="btn-red">📄 PDF डाउनलोड</a>
         <form method="POST" action="{{ url_for('admin_clear') }}" class="inline-form"
               onsubmit="return confirm('इसी फॉर्म ({{ title }}) का सारा डेटा साफ़ हो जाएगा। पक्का?');">
           <input type="hidden" name="survey" value="{{ survey_key }}">
@@ -70,7 +71,7 @@
           {% endfor %}
         </select>
       </form>
-      <span class="month-hint">⬇ Excel भी इसी चयन का बनेगा</span>
+      <span class="month-hint">⬇ Excel/PDF भी इसी चयन के बनेंगे</span>
     </div>
     {% endif %}
 
