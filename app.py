@@ -32,6 +32,13 @@ from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
 
+# PDF निर्यात (वैकल्पिक — fpdf2 + uharfbuzz requirements.txt में हैं)
+try:
+    from fpdf import FPDF
+    from fpdf.fonts import FontFace
+except ImportError:                      # लाइब्रेरी न हो तो बाकी ऐप चलता रहे
+    FPDF = None
+
 from survey_config import (
     SURVEYS, MONTHS, CURRENT_MONTH, ADMIN_PASSWORD, SITE_TITLE,
     ORG_NAME, ORG_TAGLINE, ORG_SUB
@@ -39,6 +46,7 @@ from survey_config import (
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(BASE_DIR, "data", "responses.db")
+FONTS_DIR = os.path.join(BASE_DIR, "static", "fonts")
 LOGO_EXISTS = os.path.exists(os.path.join(BASE_DIR, "static", "logo.png"))
 DEFAULT_SURVEY = "progress"
 
@@ -434,6 +442,7 @@ def admin():
         survey_key=survey, cfg=cfg, month=month, months=MONTHS,
         surveys=SURVEYS, url_key=key or "",
         export_url=url_for("admin_export", **q({"survey": survey, "month": month})),
+        pdf_url=url_for("admin_pdf", **q({"survey": survey, "month": month})),
         data_url=url_for("admin_api_data", **q({"survey": survey, "month": month})),
         title=cfg["title"], **org_ctx(),
     )
@@ -677,6 +686,149 @@ def admin_export():
         buf, as_attachment=True, download_name=fname,
         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     )
+
+
+# ---------------------------------------------------------------- PDF एक्सपोर्ट
+PDF_MAX_FIELDS = 8   # एक PDF-table में अधिकतम प्रश्न-कॉलम (क्र.+प्रांत अलग)
+
+
+def _pdf_tables(survey):
+    """[(शीर्षक, [fields])] — एक ही खंड के प्रश्न एक table में;
+    PDF_MAX_FIELDS से ज़्यादा हों तो उसी खंड की 2-3 table (compact — कम पेज)।"""
+    tables = []
+    for sec in SURVEYS[survey].get("sections", []):
+        chunk, chunk_grps = [], []
+
+        def flush():
+            if not chunk:
+                return
+            if chunk_grps:
+                g1, g2 = chunk_grps[0], chunk_grps[-1]
+                rng = g1 if g1 == g2 else f"{g1}–{g2}"
+                tables.append((f"{sec['title']}  ({rng})", list(chunk)))
+            else:
+                tables.append((sec["title"], list(chunk)))
+
+        for item in sec.get("items", []):
+            fs = item.get("fields", [])
+            if chunk and len(chunk) + len(fs) > PDF_MAX_FIELDS:
+                flush()
+                chunk, chunk_grps = [], []
+            chunk.extend(fs)
+            if item.get("grp"):
+                chunk_grps.append(item["grp"])
+        flush()
+    return tables
+
+
+def build_pdf_bytes(survey, cfg, month):
+    """चुने फॉर्म+माह की PDF — खंड-वार compact table (पहला कॉलम: प्रांत),
+    हर table की आखिरी पंक्ति में संख्यात्मक कॉलम का कुल।"""
+    if FPDF is None:
+        raise RuntimeError("fpdf2/uharfbuzz इंस्टॉल नहीं — requirements.txt अपडेट करें")
+    reg = os.path.join(FONTS_DIR, "NotoSansDevanagari-Regular.ttf")
+    bold = os.path.join(FONTS_DIR, "NotoSansDevanagari-Bold.ttf")
+    if not (os.path.exists(reg) and os.path.exists(bold)):
+        raise RuntimeError("static/fonts/ में हिंदी फ़ॉन्ट फ़ाइलें नहीं मिलीं")
+
+    s = build_summary(survey, cfg, month)
+    month_on = bool(cfg.get("month_field"))
+    month_txt = (month if month != "all" else "सभी माह") if month_on else ""
+
+    pdf = FPDF(orientation="L", format="A4")
+    pdf.set_auto_page_break(True, margin=10)
+    pdf.set_margins(10, 10, 10)
+    pdf.add_font("Noto", "", reg)
+    pdf.add_font("Noto", "B", bold)
+    try:
+        pdf.set_text_shaping(True)   # मात्राएँ/संयुक्ताक्षर सही दिखें (uharfbuzz)
+    except Exception as e:
+        print("PDF shaping unavailable:", e)
+
+    pdf.add_page()
+    pdf.set_font("Noto", "B", 15)
+    pdf.cell(0, 9, cfg["title"], new_x="LMARGIN", new_y="NEXT", align="C")
+    head2 = (f"रिपोर्टिंग माह: {month_txt}   •   " if month_txt else "") + \
+            f"कुल उत्तर: {s['total']}   •   निर्यात: {date.today().strftime('%d/%m/%Y')}"
+    pdf.set_font("Noto", "", 11)
+    pdf.cell(0, 7, head2, new_x="LMARGIN", new_y="NEXT", align="C")
+    pdf.ln(3)
+
+    if not s["rows"]:
+        pdf.set_font("Noto", "", 12)
+        pdf.cell(0, 10, "इस चयन में अभी तक कोई उत्तर नहीं आया।", align="C")
+        return bytes(pdf.output())
+
+    usable = pdf.w - pdf.l_margin - pdf.r_margin
+    head_style = FontFace(emphasis="BOLD", color=(255, 255, 255), fill_color=(29, 78, 216))
+
+    for title, cols in _pdf_tables(survey):
+        # जगह कम हो तो नया पेज (शीर्षक + हेडर अनाथ न रहें)
+        if pdf.will_page_break(30):
+            pdf.add_page()
+        pdf.set_font("Noto", "B", 10)
+        pdf.cell(0, 6.5, title, new_x="LMARGIN", new_y="NEXT")
+
+        headers = ["क्र.", "प्रांत"] + [(f.get("short") or f.get("label", "")) for f in cols]
+        widths = [9, 30] + [(usable - 39) / max(len(cols), 1)] * len(cols)
+
+        pdf.set_font("Noto", "", 7)
+        with pdf.table(col_widths=tuple(widths), text_align="LEFT",
+                       line_height=4.0, width=usable,
+                       headings_style=head_style, repeat_headings=1) as table:
+            hdr = table.row()
+            for htxt in headers:
+                hdr.cell(htxt)
+            for i, r in enumerate(s["rows"], start=1):
+                row = table.row()
+                row.cell(str(i), align="CENTER")
+                row.cell((r["data"].get("prov") or "—").strip() or "—")
+                for f in cols:
+                    if f.get("show_if") and r["data"].get(f["show_if"]) != f.get("show_if_value"):
+                        row.cell("लागू नहीं")
+                    elif f.get("type") == "number":
+                        n = to_num(r["data"].get(f["id"], ""))
+                        row.cell("" if n is None else str(n), align="CENTER")
+                    else:
+                        row.cell((r["data"].get(f["id"], "") or "—").strip() or "—")
+
+        # ---- आखिरी पंक्ति: कुल (सभी उत्तरों का योग) — संख्यात्मक table में
+        if any(f.get("type") == "number" for f in cols):
+            totals = []
+            for f in cols:
+                if f.get("type") == "number":
+                    t = sum((to_num(r["data"].get(f["id"], "")) or 0) for r in s["rows"])
+                    totals.append(str(int(t)) if float(t).is_integer() else str(round(t, 2)))
+                else:
+                    totals.append("—")
+            pdf.set_font("Noto", "B", 7)
+            with pdf.table(col_widths=tuple(widths), text_align="LEFT",
+                           line_height=4.2, width=usable,
+                           first_row_as_headings=False) as table:
+                row = table.row()
+                row.cell("कुल", align="CENTER")
+                row.cell(f"{len(s['rows'])} उत्तर", align="CENTER")
+                for f, t in zip(cols, totals):
+                    row.cell(t, align="CENTER" if f.get("type") == "number" else "LEFT")
+        pdf.ln(2.5)
+
+    return bytes(pdf.output())
+
+
+@app.route("/admin/pdf")
+def admin_pdf():
+    """PDF डाउनलोड — चुने फॉर्म + चुने माह की खंड-वार tables"""
+    if not is_admin():
+        abort(403)
+    survey, cfg, month = _sel_survey_month()
+    try:
+        data = build_pdf_bytes(survey, cfg, month)
+    except RuntimeError as e:
+        return (f"PDF नहीं बन सकी: {e} "
+                f"(GitHub पर static/fonts/ की दोनों .ttf फ़ाइलें ज़रूर अपलोड करें)", 500)
+    fname = f"{survey}_{_month_slug(month)}_{date.today().isoformat()}.pdf"
+    return send_file(io.BytesIO(data), as_attachment=True, download_name=fname,
+                     mimetype="application/pdf")
 
 
 # ---------------------------------------------------------------- रन

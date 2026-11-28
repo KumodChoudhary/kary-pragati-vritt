@@ -1,5 +1,11 @@
+# पायथन कैश
 __pycache__/
 *.pyc
+
+# लोकल डेटाबेस व सीक्रेट — GitHub पर कभी न डालें
 data/
-.env
+secret_key.txt
+
+# वर्चुअल एनवायरनमेंट
 .venv/
+venv/
