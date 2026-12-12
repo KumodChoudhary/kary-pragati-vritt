@@ -363,3 +363,10 @@ tbody tr:hover { background: #F8FAFC; }
   color: #047857; font-weight: 800; text-align: center;
 }
 .auto-sum-field:focus { box-shadow: 0 0 0 3px rgba(5,150,105,.12) !important; }
+
+/* तालिका: पंक्ति-हटाएँ बटन */
+.row-del {
+  background: transparent; border: none; cursor: pointer; font-size: 15px;
+  padding: 3px 6px; border-radius: 7px; opacity: .55; transition: all .15s;
+}
+.row-del:hover { background: #FEE2E2; opacity: 1; transform: scale(1.12); }

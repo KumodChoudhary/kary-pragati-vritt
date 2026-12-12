@@ -241,6 +241,21 @@ def db_clear(survey):
             db.execute("DELETE FROM responses WHERE survey = ?", (survey,))
 
 
+def db_delete(rid):
+    """एक ही उत्तर (पंक्ति) हटाओ — डुप्लीकेट/गलत एंट्री के लिए"""
+    if DATABASE_URL:
+        conn = _pg()
+        try:
+            with conn:
+                with conn.cursor() as c:
+                    c.execute("DELETE FROM responses WHERE id = %s", (rid,))
+        finally:
+            conn.close()
+    else:
+        with get_db() as db:
+            db.execute("DELETE FROM responses WHERE id = ?", (rid,))
+
+
 db_init()
 
 
@@ -408,6 +423,15 @@ def admin_clear():
     db_clear(survey)
     return redirect(url_for("admin", survey=survey,
                             key=request.form.get("key") or None))
+
+
+@app.route("/admin/delete/<int:rid>", methods=["POST"])
+def admin_delete(rid):
+    """एक पंक्ति हटाओ (डुप्लीकेट/गलत सबमिट) — डैशबोर्ड तालिका के 🗑 बटन से"""
+    if not is_admin():
+        abort(403)
+    db_delete(rid)
+    return ("", 204)
 
 
 # ---------------------------------------------------------------- एडमिन डैशबोर्ड
@@ -813,6 +837,23 @@ def build_pdf_bytes(survey, cfg, month):
         pdf.ln(2.5)
 
     return bytes(pdf.output())
+
+
+# पुराने PDF लिंक (पीछे-संगतता): /admin/pdf1 → प्रथम भाग, /admin/pdf2 → द्वितीय भाग
+@app.route("/admin/pdf1")
+def admin_pdf1_compat():
+    args = {"survey": "progress"}
+    if request.args.get("key"):
+        args["key"] = request.args["key"]
+    return redirect(url_for("admin_pdf", **args))
+
+
+@app.route("/admin/pdf2")
+def admin_pdf2_compat():
+    args = {"survey": "form2"}
+    if request.args.get("key"):
+        args["key"] = request.args["key"]
+    return redirect(url_for("admin_pdf", **args))
 
 
 @app.route("/admin/pdf")
