@@ -23,7 +23,7 @@
         <span id="lastUpdate" class="last-update">—</span>
         <a href="{{ url_for('form_page', survey=survey_key) }}" class="btn-ghost" target="_blank">👁 फॉर्म देखें</a>
         <a href="{{ export_url }}" class="btn-green">⬇ Excel डाउनलोड</a>
-        <a href="{{ pdf_url }}" class="btn-red">📄 PDF डाउनलोड</a>
+        <a href="{{ pdf_url }}" class="btn-red"{% if survey_key == 'kumbh' %} target="_blank"{% endif %}>{{ '📄 आचार्य-वार PDF' if survey_key == 'kumbh' else '📄 PDF डाउनलोड' }}</a>
         <form method="POST" action="{{ url_for('admin_clear') }}" class="inline-form"
               onsubmit="return confirm('इसी फॉर्म ({{ title }}) का सारा डेटा साफ़ हो जाएगा। पक्का?');">
           <input type="hidden" name="survey" value="{{ survey_key }}">
@@ -78,7 +78,7 @@
     <!-- उत्तर-सूची ट्रैकर -->
     <div class="card tracker-card" id="trackerCard">
       <div class="tracker-head">
-        <h2>📌 उत्तर-सूची — किस प्रांत ने भरा? {% if cfg.get('month_field') and month != 'all' %}<span class="tracker-month">({{ month }})</span>{% endif %}</h2>
+        <h2>{{ cfg.get('tracker_heading', '📌 उत्तर-सूची — किस प्रांत ने भरा?') }} {% if cfg.get('month_field') and month != 'all' %}<span class="tracker-month">({{ month }})</span>{% endif %}</h2>
         <span class="tracker-count" id="trkCount"></span>
       </div>
       <div class="tracker-progress" id="trkBar"></div>
@@ -87,7 +87,7 @@
 
     <!-- आँकड़े कार्ड -->
     <div class="stat-grid">
-      <div class="stat-card sc1"><div class="stat-num" id="stTotal">0</div><div class="stat-label">कुल उत्तर (प्रांत)</div></div>
+      <div class="stat-card sc1"><div class="stat-num" id="stTotal">0</div><div class="stat-label">{{ cfg.get('stat_total_label', 'कुल उत्तर (प्रांत)') }}</div></div>
       <div class="stat-card sc2"><div class="stat-num" id="stToday">0</div><div class="stat-label">आज के उत्तर</div></div>
       <div class="stat-card sc3"><div class="stat-num" id="stWeek">0</div><div class="stat-label">पिछले 7 दिन</div></div>
       <div class="stat-card sc4"><div class="stat-num" id="stLast" style="font-size:22px">—</div><div class="stat-label">अंतिम उत्तर (समय)</div></div>
@@ -105,6 +105,7 @@
           <input type="text" id="searchBox" placeholder="🔍 खोजें (प्रांत, अध्यक्ष, उत्तर...)" oninput="renderTable()">
         </div>
       </div>
+      <div id="capNote" class="cap-note" style="display:none"></div>
       <div class="table-wrap">
         <table id="respTable">
           <thead id="tableHead"></thead>
@@ -187,15 +188,16 @@ function renderTracker(){
   if (!t) { grid.innerHTML = ""; return; }
 
   let html = "", filledN = 0, totalN = 0;
+  const lbl = DATA.tracker_label || "प्रांत भर चुके";
   if (t.status && t.status.length){
     totalN = t.status.length; filledN = t.status.filter(s=>s.filled).length;
-    count.textContent = filledN + " / " + totalN + " प्रांत भर चुके";
+    count.textContent = filledN + " / " + totalN + " " + lbl;
     bar.innerHTML = `<div class="bar-fill" style="width:${totalN ? Math.round(filledN*100/totalN) : 0}%"></div>`;
     t.status.forEach(s => {
       if (s.filled){
-        html += `<button class="trk-chip ok" title="${esc(s.name)} — भरा: ${shortDate(s.at)}${s.head ? ' · ' + esc(s.head) : ''}" onclick="filterProvince('${esc(s.name).replace(/'/g,"\\'")}')">
+        html += `<button class="trk-chip ok" title="${esc(s.name)} — भरा: ${shortDate(s.at)}${s.head ? ' · ' + esc(s.head) : ''}${s.count ? ' · ' + s.count + ' उत्तर' : ''}" onclick="filterProvince('${esc(s.name).replace(/'/g,"\\'")}')">
           <span class="trk-ico">✓</span>${esc(s.name)}
-          <span class="trk-sub">${shortDate(s.at).slice(0,5)}</span></button>`;
+          <span class="trk-sub">${shortDate(s.at).slice(0,5)}${s.count > 1 ? ' · ' + s.count : ''}</span></button>`;
       } else {
         html += `<button class="trk-chip pend" title="${esc(s.name)} — अभी बाकी है" onclick="filterProvince('${esc(s.name).replace(/'/g,"\\'")}')">
           <span class="trk-ico">⏳</span>${esc(s.name)}
@@ -209,7 +211,7 @@ function renderTracker(){
   (t.extra || []).forEach(x => {
     html += `<button class="trk-chip other" title="${esc(x.name)} — सूची से बाहर, पर जमा: ${shortDate(x.at)}" onclick="filterProvince('${esc(x.name).replace(/'/g,"\\'")}')">
       <span class="trk-ico">＋</span>${esc(x.name)}
-      <span class="trk-sub">जमा</span></button>`;
+      <span class="trk-sub">जमा${x.count > 1 ? ' · ' + x.count : ''}</span></button>`;
   });
   grid.innerHTML = html || `<div class="chart-empty">अभी कोई उत्तर नहीं</div>`;
 }
@@ -317,7 +319,15 @@ function renderTable(){
   const head = document.getElementById('tableHead');
   const body = document.getElementById('tableBody');
   const empty = document.getElementById('emptyState');
+  const capNote = document.getElementById('capNote');
   const q = (document.getElementById('searchBox').value || "").toLowerCase();
+
+  if (DATA.rows_capped){
+    capNote.style.display = "block";
+    capNote.textContent = `ℹ️ तालिका में ताज़ा ${DATA.row_limit} पंक्तियाँ दिख रही हैं (कुल ${DATA.total}) — पूरी सूची के लिए ⬇ Excel डाउनलोड करें।`;
+  } else {
+    capNote.style.display = "none";
+  }
 
   let h = `<tr><th class="th-idx">#</th><th class="th-time">समय</th>`;
   if (DATA.show_month_col) h += `<th>माह</th>`;

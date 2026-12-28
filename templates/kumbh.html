@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="form-page kumbh-theme">
+  <div class="form-hero">
+    <div class="org-block">
+      {% if logo %}<img src="{{ url_for('static', filename='logo.png') }}" class="org-logo" alt="लोगो">{% endif %}
+      {% if org_name %}
+        <div class="org-text">
+          <div class="org-name">{{ org_name }}</div>
+          {% if org_tagline %}<div class="org-sub">{{ org_tagline }}</div>{% endif %}
+          {% if org_sub %}<div class="org-sub">{{ org_sub }}</div>{% endif %}
+        </div>
+      {% else %}
+        <div class="hero-badge">🙏 {{ site }}</div>
+      {% endif %}
+    </div>
+    <nav class="topnav">
+      <a href="{{ url_for('index') }}">🏠 सभी फॉर्म</a>
+      {% for k, t in others %}
+      <a href="{{ url_for('form_page', survey=k) }}">⇄ {{ t }}</a>
+      {% endfor %}
+    </nav>
+    <h1>{{ title }}</h1>
+    <p>{{ desc }}</p>
+  </div>
+
+  <div class="instruction-banner">📌 {{ instruction }}</div>
+
+  {% with msgs = get_flashed_messages(with_categories=true) %}
+    {% for cat, m in msgs %}
+      <div class="alert alert-{{ cat }} form-alert">{{ m }}</div>
+    {% endfor %}
+  {% endwith %}
+
+  <div class="card form-card">
+    <form method="POST" action="{{ url_for('submit', survey='kumbh') }}" id="surveyForm" novalidate>
+      <!-- स्पैम हनीपॉट (इंसानों को दिखता नहीं) -->
+      <input type="text" name="website" value="" style="display:none" tabindex="-1" autocomplete="off">
+
+      <!-- ============ क. क्षेत्र चयन (सूची से) ============ -->
+      <section class="section-card">
+        <div class="sec-title">क. क्षेत्र चुनें (सूची से)</div>
+
+        <div class="item-block">
+          <div class="item-no">क.1</div>
+          <div class="item-body">
+            <div class="field-grid">
+              <div class="field full" id="f_prant">
+                <span class="f-label">प्रांत <span class="req">*</span></span>
+                <div class="opt-list opt-row">
+                  <label class="opt">
+                    <input type="radio" name="prant" value="दिल्ली" required>
+                    <span class="opt-box"></span><span class="opt-text">दिल्ली</span>
+                  </label>
+                  <label class="opt">
+                    <input type="radio" name="prant" value="अन्य" required>
+                    <span class="opt-box"></span><span class="opt-text">अन्य</span>
+                  </label>
+                </div>
+              </div>
+              <div class="field full conditional-field hidden" id="f_prant_other">
+                <span class="f-label">अन्य लिखें — अपने प्रांत का नाम <span class="req">*</span></span>
+                <input type="text" name="prant_other" placeholder="प्रांत का नाम लिखें">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="item-block">
+          <div class="item-no">क.2</div>
+          <div class="item-body">
+            <div class="field-grid">
+              <div class="field">
+                <span class="f-label">संभाग <span class="req">*</span></span>
+                <select name="sambhag" id="f_sambhag" required>
+                  <option value="">— संभाग चुनें —</option>
+                </select>
+              </div>
+              <div class="field">
+                <span class="f-label">जिला <span class="req">*</span></span>
+                <select name="jila" id="f_jila" required disabled>
+                  <option value="">— पहले संभाग चुनें —</option>
+                </select>
+              </div>
+              <div class="field full">
+                <span class="f-label">आचार्य का नाम <span class="req">*</span></span>
+                <select name="acharya" id="f_acharya" required disabled>
+                  <option value="">— पहले जिला चुनें —</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ ख. प्रतिभागी का विवरण ============ -->
+      <section class="section-card">
+        <div class="sec-title">ख. प्रतिभागी का विवरण</div>
+
+        <div class="item-block">
+          <div class="item-no">ख.1</div>
+          <div class="item-body">
+            <div class="field-grid">
+              <div class="field full">
+                <span class="f-label">प्र०वि० केन्द्र का नाम <span class="req">*</span></span>
+                <input type="text" name="kendra" placeholder="जैसे — रामनगर प्रतिभा विकास केन्द्र" required>
+              </div>
+              <div class="field">
+                <span class="f-label">स्थान <span class="req">*</span></span>
+                <input type="text" name="sthan" placeholder="गाँव / नगर" required>
+              </div>
+              <div class="field">
+                <span class="f-label">प्रतिभागी का नाम <span class="req">*</span></span>
+                <input type="text" name="name" placeholder="पूरा नाम" required>
+              </div>
+              <div class="field">
+                <span class="f-label">मोबाइल <span class="req">*</span></span>
+                <input type="tel" name="mobile" id="f_mobile" inputmode="numeric"
+                       maxlength="10" placeholder="10 अंकों का मोबाइल नंबर" required>
+              </div>
+              <div class="field">
+                <span class="f-label">पद <span class="req">*</span></span>
+                <select name="pad" required>
+                  <option value="">— चुनें —</option>
+                  {% for opt in pad_options %}<option value="{{ opt }}">{{ opt }}</option>{% endfor %}
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <button type="submit" class="btn-primary btn-big">पंजीकरण करें ➤</button>
+      <p class="privacy-note">🔒 किसी ईमेल या खाते की ज़रूरत नहीं — आपका विवरण सुरक्षित रहता है।</p>
+    </form>
+  </div>
+
+  <footer class="form-footer">⚡ {{ site }} · सभी पंजीकरण स्वतः दर्ज होते हैं</footer>
+
+<script>
+const MAPPING = {{ mapping_json | safe }};
+
+// ===== कैस्केडिंग: संभाग → जिला → आचार्य =====
+const selS = document.getElementById('f_sambhag');
+const selJ = document.getElementById('f_jila');
+const selA = document.getElementById('f_acharya');
+
+function fillOptions(sel, items, placeholder, enable){
+  sel.innerHTML = '';
+  const o0 = document.createElement('option');
+  o0.value = ''; o0.textContent = placeholder;
+  sel.appendChild(o0);
+  items.forEach(v => {
+    const o = document.createElement('option');
+    o.value = v; o.textContent = v;
+    sel.appendChild(o);
+  });
+  sel.disabled = !enable;
+}
+fillOptions(selS, Object.keys(MAPPING), '— संभाग चुनें —', true);
+selS.addEventListener('change', () => {
+  const sb = selS.value;
+  fillOptions(selJ, sb ? Object.keys(MAPPING[sb] || {}) : [],
+              sb ? '— जिला चुनें —' : '— पहले संभाग चुनें —', !!sb);
+  fillOptions(selA, [], '— पहले जिला चुनें —', false);
+});
+selJ.addEventListener('change', () => {
+  const sb = selS.value, jl = selJ.value;
+  fillOptions(selA, jl ? ((MAPPING[sb] || {})[jl] || []) : [],
+              jl ? '— आचार्य चुनें —' : '— पहले जिला चुनें —', !!jl);
+});
+
+// ===== "अन्य" प्रांत चुनने पर नाम-खाना दिखे =====
+const prantOtherField = document.getElementById('f_prant_other');
+function syncPrantOther(){
+  const any = document.querySelector('input[name="prant"]:checked');
+  const show = any && any.value === 'अन्य';
+  prantOtherField.classList.toggle('hidden', !show);
+  const inp = prantOtherField.querySelector('input');
+  if (!show && inp.value) inp.value = '';
+  if (show) inp.required = true; else inp.removeAttribute('required');
+}
+document.querySelectorAll('input[name="prant"]').forEach(r => r.addEventListener('change', syncPrantOther));
+syncPrantOther();
+
+// ===== मोबाइल: केवल अंक, अधिकतम 10 =====
+const mob = document.getElementById('f_mobile');
+mob.addEventListener('input', () => { mob.value = mob.value.replace(/\D/g, '').slice(0, 10); });
+
+// ===== सबमिट-जाँच =====
+document.getElementById('surveyForm').addEventListener('submit', function(e){
+  let ok = true;
+  const mark = (el, bad) => {
+    const f = el.closest('.field');
+    if (f) f.classList.toggle('q-error', bad);
+    if (bad) ok = false;
+  };
+  // रेडियो: प्रांत
+  const prantField = document.getElementById('f_prant');
+  const prantSel = document.querySelector('input[name="prant"]:checked');
+  if (!prantSel){ prantField.classList.add('q-error'); ok = false; } else prantField.classList.remove('q-error');
+  // अन्य प्रांत का नाम
+  if (prantSel && prantSel.value === 'अन्य'){
+    const inp = prantOtherField.querySelector('input');
+    mark(inp, !inp.value.trim());
+  }
+  // बाकी ज़रूरी खाने
+  this.querySelectorAll('select[required], input[required]').forEach(el => {
+    if (el.type === 'radio') return;
+    const f = el.closest('.field');
+    if (f && f.classList.contains('hidden')) return;
+    mark(el, !el.value.trim());
+  });
+  // मोबाइल ठीक 10 अंक
+  if (mob.value.trim() && mob.value.length !== 10){ mark(mob, true); }
+
+  if (!ok){
+    e.preventDefault();
+    alert('कृपया सभी ज़रूरी (*) खाने सही से भरें। (मोबाइल 10 अंकों का)');
+    const firstErr = this.querySelector('.q-error');
+    if (firstErr) firstErr.scrollIntoView({ behavior:'smooth', block:'center' });
+  }
+});
+document.querySelectorAll('.field input, .field select').forEach(el => {
+  el.addEventListener('input', () => el.closest('.field')?.classList.remove('q-error'));
+  el.addEventListener('change', () => el.closest('.field')?.classList.remove('q-error'));
+});
+</script>
+</body>
+</html>
