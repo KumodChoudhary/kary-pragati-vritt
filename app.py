@@ -1109,7 +1109,8 @@ def kumbh_pdf():
             row.cell(_mask_mobile(d.get("mobile", "")), align="CENTER")
 
     data = bytes(pdf.output())
-    fname = f"कुंभ-पंजीकरण-{acharya}-{date.today().isoformat()}.pdf"
+    # ASCII फ़ाइलनाम — पुराने फ़ोन/डाउनलोड-मैनेजर भी सही संभाल लें
+    fname = f"kumbh_panjikaran_suchi_{date.today().isoformat()}.pdf"
     return send_file(io.BytesIO(data), as_attachment=True,
                      download_name=fname, mimetype="application/pdf")
 
