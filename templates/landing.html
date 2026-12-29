@@ -26,7 +26,7 @@
 
   <div class="survey-grid">
     {% for key, s in surveys.items() %}
-    <a class="survey-card {% if key == 'kumbh' %}survey-card-kumbh{% endif %}" href="{{ url_for('form_page', survey=key) }}">
+    <a class="survey-card" href="{{ url_for('form_page', survey=key) }}">
       <div class="survey-ico">{{ s.get('icon', '📋') }}</div>
       <div class="survey-title">{{ s['tab'] if s.get('tab') else s.title }}</div>
       <div class="survey-desc">{{ s.desc }}</div>
@@ -34,15 +34,6 @@
     </a>
     {% endfor %}
   </div>
-
-  {% for key, s in surveys.items() %}
-    {% if s.get('public_download') %}
-    <div class="download-strip">
-      📄 <b>{{ s.title }}</b> — आचार्य अपने क्षेत्र की पंजीकरण-सूची
-      <a href="{{ url_for('kumbh_download') }}">यहाँ से डाउनलोड करें ➤</a>
-    </div>
-    {% endif %}
-  {% endfor %}
 
   <footer class="form-footer">🔒 एडमिन? <a href="{{ url_for('admin') }}">डैशबोर्ड खोलें</a> · ⚡ {{ site }}</footer>
 </body>
